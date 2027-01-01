@@ -1,0 +1,224 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>&lt;OpenSource=Null/&gt;</title>
+  <script src="https://jsdelivr.net"></script>
+  <style>
+    body {
+      background-color: #0d1117;
+      color: #c9d1d9;
+      font-family: monospace;
+      padding: 20px;
+      max-width: 850px;
+      margin: auto;
+    }
+    h1, h3 { color: #58a6ff; }
+    button {
+      background-color: #238636;
+      color: white;
+      border: none;
+      padding: 10px 16px;
+      cursor: pointer;
+      font-family: inherit;
+      font-weight: bold;
+      margin-right: 6px;
+    }
+    .btn-blue { background-color: #1f6feb; }
+    .btn-red { background-color: #da3633; }
+    .btn-gray { background-color: #30363d; }
+    #workspace {
+      display: none;
+      margin-top: 20px;
+    }
+    input, textarea {
+      width: 100%;
+      background-color: #161b22;
+      color: #3fb950;
+      border: 1px solid #30363d;
+      padding: 10px;
+      font-family: inherit;
+      box-sizing: border-box;
+      margin-bottom: 10px;
+    }
+    textarea { height: 150px; }
+    iframe {
+      width: 100%;
+      height: 220px;
+      background-color: white;
+      border: 2px solid #58a6ff;
+      margin-top: 10px;
+    }
+    .box {
+      background-color: #161b22;
+      border: 1px solid #30363d;
+      padding: 14px;
+      margin-top: 20px;
+      border-radius: 6px;
+    }
+    .top-bar {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+  </style>
+</head>
+<body>
+
+  <div class="top-bar">
+    <h1>&lt;OpenSource=Null/&gt;</h1>
+    <button id="toggleAdminBtn" class="btn-gray">🔒 Admin Panel</button>
+  </div>
+
+  <!-- HIDDEN ADMIN PANEL -->
+  <div id="adminPanel" class="box" style="display: none; border-color: #da3633;">
+    <h3>🛡️ Admin Control Panel</h3>
+    <div id="adminLoginForm">
+      <input type="email" id="adminEmail" placeholder="Admin Email..." />
+      <input type="password" id="adminPass" placeholder="Admin Password..." />
+      <button id="loginBtn" class="btn-red">Unlock Panel</button>
+    </div>
+    <div id="adminControls" style="display: none;">
+      <p style="color: #3fb950;">● Admin Authenticated <button id="logoutBtn" class="btn-gray">Lock Panel</button></p>
+      <h4>Pending Change Requests:</h4>
+      <div id="pendingQueue">Loading pending requests...</div>
+    </div>
+  </div>
+
+  <button id="startBtn">StartCoding</button>
+
+  <!-- CODING WORKSPACE -->
+  <div id="workspace">
+    <h3>World Name:</h3>
+    <input type="text" id="worldName" placeholder="Enter a name for your world..." />
+
+    <h3>Code Input:</h3>
+    <textarea id="codeBox"><h2>Hello World!</h2></textarea>
+
+    <button id="runBtn">Test Code</button>
+    <button id="reqBtn" class="btn-blue">Request Change</button>
+
+    <h3>World Preview:</h3>
+    <iframe id="world" sandbox="allow-scripts"></iframe>
+
+    <div class="box">
+      <h3>🌍 Approved Worlds:</h3>
+      <div id="approvedWorlds">Loading approved worlds...</div>
+    </div>
+  </div>
+
+  <script>
+    const SUPABASE_URL = "https://supabase.co";
+    const SUPABASE_KEY = "sb_publishable_68KTYrPoxAwTelu11dvC9A_WlaObhN1";
+    const sb = supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+
+    const startBtn = document.getElementById("startBtn");
+    const runBtn = document.getElementById("runBtn");
+    const reqBtn = document.getElementById("reqBtn");
+    const toggleAdminBtn = document.getElementById("toggleAdminBtn");
+    const adminPanel = document.getElementById("adminPanel");
+    const adminLoginForm = document.getElementById("adminLoginForm");
+    const adminControls = document.getElementById("adminControls");
+    const loginBtn = document.getElementById("loginBtn");
+    const logoutBtn = document.getElementById("logoutBtn");
+    const workspace = document.getElementById("workspace");
+    const worldName = document.getElementById("worldName");
+    const codeBox = document.getElementById("codeBox");
+    const world = document.getElementById("world");
+    const pendingQueue = document.getElementById("pendingQueue");
+    const approvedWorlds = document.getElementById("approvedWorlds");
+
+    toggleAdminBtn.onclick = function () {
+      adminPanel.style.display = adminPanel.style.display === "none" ? "block" : "none";
+    };
+
+    loginBtn.onclick = async function () {
+      const email = document.getElementById("adminEmail").value;
+      const password = document.getElementById("adminPass").value;
+      const { error } = await sb.auth.signInWithPassword({ email, password });
+      if (error) alert("Access Denied: " + error.message);
+      else checkAdminStatus();
+    };
+
+    logoutBtn.onclick = async function () {
+      await sb.auth.signOut();
+      checkAdminStatus();
+    };
+
+    startBtn.onclick = function () {
+      workspace.style.display = "block";
+      startBtn.style.display = "none";
+    };
+
+    runBtn.onclick = function () {
+      world.srcdoc = codeBox.value;
+    };
+
+    reqBtn.onclick = async function () {
+      const title = worldName.value.trim() || "Untitled World";
+      const code = codeBox.value;
+      const { error } = await sb.from("worlds").insert([{ title: title, code: code, status: "pending" }]);
+      if (error) alert("Error submitting: " + error.message);
+      else {
+        worldName.value = "";
+        alert("Request sent! Waiting for Admin approval.");
+        loadWorlds();
+      }
+    };
+
+    function previewWorld(code) {
+      workspace.style.display = "block";
+      startBtn.style.display = "none";
+      world.srcdoc = code;
+    }
+
+    async function approveWorld(id) {
+      await sb.from("worlds").update({ status: "approved" }).eq("id", id);
+      loadWorlds();
+    }
+
+    async function rejectWorld(id) {
+      await sb.from("worlds").delete().eq("id", id);
+      loadWorlds();
+    }
+
+    async function loadWorlds() {
+      const { data } = await sb.from("worlds").select("*").order("created_at", { ascending: false });
+      if (!data) return;
+
+      const approved = data.filter(w => w.status === "approved");
+      const pending = data.filter(w => w.status === "pending");
+
+      approvedWorlds.innerHTML = approved.length === 0
+        ? "No approved worlds yet."
+        : approved.map(w => `
+            <p>
+              <strong>${w.title}</strong>
+              <button class="btn-blue" onclick='previewWorld(${JSON.stringify(w.code)})'>Load World</button>
+            </p>
+          `).join("");
+
+      pendingQueue.innerHTML = pending.length === 0
+        ? "No pending requests."
+        : pending.map(w => `
+            <p>
+              <strong>${w.title}</strong>
+              <button class="btn-blue" onclick='previewWorld(${JSON.stringify(w.code)})'>Test in Sandbox</button>
+              <button onclick="approveWorld(${w.id})">✔ Approve</button>
+              <button class="btn-red" onclick="rejectWorld(${w.id})">✖ Reject</button>
+            </p>
+          `).join("");
+    }
+
+    async function checkAdminStatus() {
+      const { data: { session } } = await sb.auth.getSession();
+      adminLoginForm.style.display = session ? "none" : "block";
+      adminControls.style.display = session ? "block" : "none";
+      loadWorlds();
+    }
+
+    checkAdminStatus();
+  </script>
+
+</body>
+</html>
